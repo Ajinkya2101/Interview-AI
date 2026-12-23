@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Interview · ACSE Solutions</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="bar">
+    <div class="bar-inner">
+      <div class="brand">
+        <span class="brand-name">ACSE Solutions</span>
+        <span class="brand-role">Oracle OTM/GTM &amp; Descartes OnDemand Consultant</span>
+      </div>
+      <nav class="bar-nav" id="bar-nav" aria-label="Main">
+        <a href="#" id="nav-new">New interview</a>
+        <a href="#dashboard" id="nav-dashboard">Attempts</a>
+      </nav>
+      <div class="bar-actions" id="bar-actions" hidden>
+        <button type="button" class="btn btn-quiet" id="end-btn">End interview</button>
+        <span class="end-confirm" id="end-confirm" hidden>
+          <span>End now and see your evaluation?</span>
+          <button type="button" class="btn btn-danger" id="end-yes">End interview</button>
+          <button type="button" class="btn btn-quiet" id="end-no">Keep going</button>
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Setup -->
+  <main class="view view-setup" id="view-setup">
+    <div class="setup">
+      <h1>Interview for Oracle OTM/GTM &amp; Descartes OnDemand Consultant</h1>
+      <p class="lede">A text interview with an AI interviewer about your transportation management and last-mile experience. It covers five topics, each with up to two follow-up questions, and takes about 30 to 45 minutes. Your evaluation appears as soon as it ends.</p>
+
+      <form id="setup-form" novalidate>
+        <div class="field">
+          <label for="f-name">Full name</label>
+          <input id="f-name" name="name" type="text" autocomplete="name" required maxlength="120">
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="f-level">Experience level</label>
+            <select id="f-level" name="level" required></select>
+          </div>
+          <div class="field">
+            <label for="f-location">Location you're applying for</label>
+            <select id="f-location" name="location" required></select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="f-cv">CV</label>
+          <p class="hint" id="f-cv-hint">Paste the text of your CV. The interviewer asks about the projects and skills in it.</p>
+          <textarea id="f-cv" name="cv" rows="12" required aria-describedby="f-cv-hint"></textarea>
+        </div>
+
+        <p class="form-error" id="setup-error" role="alert" hidden></p>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary" id="start-btn">Start interview</button>
+        </div>
+      </form>
+    </div>
+  </main>
+
+  <!-- Chat -->
+  <main class="view view-chat" id="view-chat" hidden>
+    <div class="transcript" id="transcript" aria-live="polite"></div>
+    <div class="composer-wrap">
+      <form class="composer" id="composer">
+        <label class="visually-hidden" for="c-input">Your answer</label>
+        <textarea id="c-input" rows="1" placeholder="Type your answer" maxlength="8000"></textarea>
+        <button type="submit" class="btn btn-primary" id="send-btn">Send</button>
+      </form>
+      <p class="composer-hint">Enter to send, Shift + Enter for a new line</p>
+    </div>
+  </main>
+
+  <!-- Dashboard -->
+  <main class="view view-dashboard" id="view-dashboard" hidden>
+    <div class="dash">
+      <div class="dash-head">
+        <div>
+          <h1>Interview attempts</h1>
+          <p class="eval-meta" id="dash-count"></p>
+        </div>
+        <div class="dash-reset" id="dash-reset">
+          <button type="button" class="btn btn-quiet" id="reset-btn">Reset simulation</button>
+          <span class="end-confirm" id="reset-confirm" hidden>
+            <span>Delete every attempt, transcript and score?</span>
+            <button type="button" class="btn btn-danger" id="reset-yes">Delete all</button>
+            <button type="button" class="btn btn-quiet" id="reset-no">Cancel</button>
+          </span>
+        </div>
+      </div>
+      <p class="form-error" id="dash-error" role="alert" hidden></p>
+      <div id="dash-body"></div>
+    </div>
+  </main>
+
+  <!-- Evaluation -->
+  <main class="view view-eval" id="view-eval" hidden>
+    <div class="eval" id="eval"></div>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

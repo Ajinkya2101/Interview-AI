@@ -1,0 +1,23 @@
+# Secrets: OCI credentials live only in the local .env
+.env
+.env.*
+*.pem
+
+# Local database (interview transcripts and scores)
+data/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Design tooling: local cache and review screenshots
+.impeccable/hook.cache.json
+.impeccable/review/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

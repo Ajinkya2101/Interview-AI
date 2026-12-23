@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "pulsing-dot",
+        "value": "*",
+        "files": [
+          "frontend/index.html"
+        ],
+        "createdAt": "2026-12-23T08:34:32.259Z",
+        "reason": "agent decided: the .typing dots render only while a model reply is pending, so they mark a genuinely live state, not decoration"
+      }
+    ]
+  }
+}
