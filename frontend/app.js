@@ -9,6 +9,12 @@
 
   let sessionId = localStorage.getItem(STORAGE_KEY);
   let busy = false;
+  // Bumped on every navigation; async work checks it so a slow response can't switch the screen later.
+  let navToken = 0;
+  const nav = () => ++navToken;
+  const stale = (token) => token !== navToken;
+  // On touch keyboards Enter must insert a new line; there is no Shift key.
+  const touchKeyboard = window.matchMedia("(pointer: coarse)").matches;
 
   function show(name) {
     for (const [key, el] of Object.entries(views)) el.hidden = key !== name;
@@ -23,10 +29,14 @@
   }
 
   async function api(path, options = {}) {
-    const res = await fetch(path, {
-      headers: { "Content-Type": "application/json" },
-      ...options,
-    });
+    let res;
+    try {
+      res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...options });
+    } catch {
+      const err = new Error("The server couldn't be reached. Check your connection and try again.");
+      err.status = 0;
+      throw err;
+    }
     let data = null;
     try { data = await res.json(); } catch { /* empty body */ }
     if (!res.ok) {
@@ -73,6 +83,24 @@
     box.hidden = !message;
   }
 
+  function clearSetupErrors() {
+    setupError("");
+    for (const f of $("setup-form").querySelectorAll("[aria-invalid]")) f.removeAttribute("aria-invalid");
+  }
+
+  // A field marked invalid clears as soon as it is corrected.
+  for (const id of ["f-name", "f-level", "f-location", "f-cv"]) {
+    const field = $(id);
+    const recheck = () => {
+      if (field.getAttribute("aria-invalid") !== "true") return;
+      const ok = id === "f-cv" ? field.value.trim().length >= 40 : field.value.trim() !== "";
+      if (ok) field.removeAttribute("aria-invalid");
+      if (!$("setup-form").querySelector('[aria-invalid="true"]')) setupError("");
+    };
+    field.addEventListener("input", recheck);
+    field.addEventListener("change", recheck);
+  }
+
   $("setup-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -95,6 +123,7 @@
     setupError("");
 
     const btn = $("start-btn");
+    const token = nav();
     btn.disabled = true;
     btn.setAttribute("aria-busy", "true");
     btn.textContent = "Preparing your interview…";
@@ -102,10 +131,10 @@
       const data = await api("/api/sessions", { method: "POST", body: JSON.stringify(values) });
       sessionId = data.sessionId;
       localStorage.setItem(STORAGE_KEY, sessionId);
+      if (stale(token)) return;
       transcriptEl.replaceChildren();
       addMessage("interviewer", data.reply);
-      show("chat");
-      input.focus();
+      enterChat();
     } catch (err) {
       setupError(`The interview could not start. ${err.message} Try again.`);
     } finally {
@@ -117,6 +146,14 @@
 
   /* ---------- Chat ---------- */
 
+  // Scroll so the newest message sits above the sticky answer box, not behind it.
+  function scrollToLatest(smooth = true) {
+    if (views.chat.hidden) return;
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+    });
+  }
+
   function addMessage(role, text, target = transcriptEl) {
     const isCandidate = role === "candidate";
     const node = el("div", { class: `msg ${isCandidate ? "msg-candidate" : "msg-interviewer"}` }, [
@@ -124,17 +161,31 @@
       el("div", { class: "msg-text", text: clean(text) }),
     ]);
     target.append(node);
-    if (target === transcriptEl) node.scrollIntoView({ block: "end", behavior: "smooth" });
+    if (target === transcriptEl) scrollToLatest();
     return node;
   }
 
+  // Every way into the chat (new interview, resume, reopen) starts from a usable state.
+  function enterChat() {
+    setBusy(false);
+    input.disabled = false;
+    input.value = "";
+    autoGrow();
+    $("end-confirm").hidden = true;
+    $("end-btn").hidden = false;
+    show("chat");
+    scrollToLatest(false);
+    input.focus({ preventScroll: true });
+  }
+
   function addTyping() {
-    const node = el("div", { class: "msg msg-interviewer", "aria-label": "Interviewer is typing" }, [
+    const node = el("div", { class: "msg msg-interviewer", role: "status" }, [
       el("div", { class: "msg-who", text: "Interviewer" }),
-      el("div", { class: "typing" }, [el("span"), el("span"), el("span")]),
+      el("div", { class: "typing", "aria-hidden": "true" }, [el("span"), el("span"), el("span")]),
+      el("span", { class: "visually-hidden", text: "The interviewer is typing" }),
     ]);
     transcriptEl.append(node);
-    node.scrollIntoView({ block: "end", behavior: "smooth" });
+    scrollToLatest();
     return node;
   }
 
@@ -151,24 +202,27 @@
   }
 
   async function exchange({ text, end = false }) {
+    const chatSession = sessionId;
     setBusy(true);
     const mine = text ? addMessage("candidate", text) : null;
     const typing = addTyping();
     try {
       const data = end
-        ? await api(`/api/sessions/${sessionId}/end`, { method: "POST" })
-        : await api(`/api/sessions/${sessionId}/messages`, { method: "POST", body: JSON.stringify({ text }) });
+        ? await api(`/api/sessions/${chatSession}/end`, { method: "POST" })
+        : await api(`/api/sessions/${chatSession}/messages`, { method: "POST", body: JSON.stringify({ text }) });
       typing.remove();
+      if (chatSession !== sessionId) return;
       const reply = addMessage("interviewer", data.reply);
       if (data.ended) {
         reply.classList.add("msg-closing");
         input.disabled = true;
         sendBtn.disabled = true;
-        setTimeout(() => openEvaluation(sessionId), 1400);
+        const token = navToken;
+        setTimeout(() => { if (!stale(token)) openEvaluation(chatSession); }, 1400);
         return;
       }
       setBusy(false);
-      input.focus();
+      input.focus({ preventScroll: true });
     } catch (err) {
       typing.remove();
       if (mine) mine.remove();
@@ -180,8 +234,9 @@
       ]);
       retry.addEventListener("click", () => { box.remove(); exchange({ text, end }); });
       transcriptEl.append(box);
-      box.scrollIntoView({ block: "end", behavior: "smooth" });
-      if (!end && text) { input.value = text; autoGrow(); }
+      scrollToLatest();
+      // Give the unsent answer back, unless something new was typed meanwhile.
+      if (!end && text && !input.value.trim()) { input.value = text; autoGrow(); }
     }
   }
 
@@ -196,7 +251,7 @@
 
   input.addEventListener("input", autoGrow);
   input.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing && !touchKeyboard) {
       event.preventDefault();
       $("composer").requestSubmit();
     }
@@ -204,7 +259,7 @@
 
   const confirmBox = $("end-confirm");
   $("end-btn").addEventListener("click", () => { $("end-btn").hidden = true; confirmBox.hidden = false; $("end-no").focus(); });
-  $("end-no").addEventListener("click", () => { confirmBox.hidden = true; $("end-btn").hidden = false; input.focus(); });
+  $("end-no").addEventListener("click", () => { confirmBox.hidden = true; $("end-btn").hidden = false; input.focus({ preventScroll: true }); });
   $("end-yes").addEventListener("click", () => {
     confirmBox.hidden = true;
     $("end-btn").hidden = false;
@@ -213,7 +268,15 @@
 
   /* ---------- Evaluation ---------- */
 
-  const fmt = (n) => (typeof n === "number" ? (Number.isInteger(n) ? String(n) : n.toFixed(1)) : "–");
+  // Scores may arrive as numbers or numeric strings ("8"); anything else is shown as a dash.
+  const num = (v) => {
+    const n = typeof v === "string" && v.trim() !== "" ? Number(v) : v;
+    return typeof n === "number" && Number.isFinite(n) ? n : null;
+  };
+  const fmt = (v) => {
+    const n = num(v);
+    return n === null ? "–" : Number.isInteger(n) ? String(n) : n.toFixed(1);
+  };
 
   function list(title, items, cls) {
     const arr = (items || []).filter(Boolean);
@@ -263,14 +326,14 @@
         ["Problem solving", avg.problemSolving],
         ["Cultural fit", avg.culturalFit],
         ["Communication", avg.communication],
-      ].filter(([, v]) => typeof v === "number");
+      ].filter(([, v]) => num(v) !== null);
       if (cats.length) {
         root.append(el("section", { class: "section" }, [
           el("h2", { text: "Scores by category" }),
           el("div", { class: "cats" }, cats.map(([label, v]) => el("div", { class: "cat" }, [
             el("span", { text: label }),
             el("div", { class: "cat-track", role: "img", "aria-label": `${label}: ${fmt(v)} out of 10` }, [
-              (() => { const f = el("div", { class: "cat-fill" }); f.style.width = `${Math.max(0, Math.min(10, v)) * 10}%`; return f; })(),
+              (() => { const f = el("div", { class: "cat-fill" }); f.style.width = `${Math.max(0, Math.min(10, num(v))) * 10}%`; return f; })(),
             ]),
             el("span", { class: "cat-val", text: fmt(v) }),
           ]))),
@@ -291,7 +354,7 @@
             const chips = [];
             const feedback = [];
             for (const [key, label] of Object.entries(labels)) {
-              if (typeof q[`${key}Score`] === "number") {
+              if (num(q[`${key}Score`]) !== null) {
                 chips.push(el("span", { class: "chip" }, [`${label} `, el("b", { text: fmt(q[`${key}Score`]) })]));
               }
               if (q[`${key}Feedback`]) feedback.push(el("dt", { text: label }), el("dd", { text: clean(q[`${key}Feedback`]) }));
@@ -348,14 +411,33 @@
   }
 
   function startOver() {
+    nav();
     localStorage.removeItem(STORAGE_KEY);
     sessionId = null;
     $("setup-form").reset();
-    if (location.hash) history.pushState(null, "", location.pathname);
+    clearSetupErrors();
+    if (location.hash) history.pushState(null, "", location.pathname + location.search);
     show("setup");
+    $("f-name").focus({ preventScroll: true });
+  }
+
+  // "New interview": go back to an interview still in progress, otherwise start a fresh one.
+  async function newInterview() {
+    const token = nav();
+    if (location.hash) history.pushState(null, "", location.pathname + location.search);
+    if (!sessionId) return startOver();
+    try {
+      const session = await api(`/api/sessions/${sessionId}`);
+      if (stale(token)) return;
+      if (session.status === "ended") return startOver();
+      return resume(token);
+    } catch {
+      if (!stale(token)) startOver();
+    }
   }
 
   async function openEvaluation(id = sessionId, opts = {}) {
+    const token = nav();
     show("eval");
     const root = $("eval");
     root.replaceChildren(el("p", { class: "loading", text: "Loading your evaluation…" }));
@@ -364,8 +446,10 @@
         api(`/api/sessions/${id}/evaluation`),
         api(`/api/sessions/${id}/transcript`),
       ]);
+      if (stale(token)) return;
       renderEvaluation(data, transcript, opts);
     } catch (err) {
+      if (stale(token)) return;
       const retry = el("button", { type: "button", class: "btn btn-quiet", text: "Try again" });
       retry.addEventListener("click", () => openEvaluation(id, opts));
       root.replaceChildren(el("div", { class: "msg-error", role: "alert" }, [
@@ -376,20 +460,29 @@
 
   /* ---------- Resume after reload ---------- */
 
-  async function resume() {
+  async function resume(token = nav()) {
     if (!sessionId) return show("setup");
+    const id = sessionId;
     try {
-      const session = await api(`/api/sessions/${sessionId}`);
-      if (session.status === "ended") return openEvaluation(sessionId);
-      const transcript = await api(`/api/sessions/${sessionId}/transcript`);
+      const session = await api(`/api/sessions/${id}`);
+      if (stale(token)) return;
+      if (session.status === "ended") return openEvaluation(id);
+      const transcript = await api(`/api/sessions/${id}/transcript`);
+      if (stale(token)) return;
       transcriptEl.replaceChildren();
       for (const m of transcript) addMessage(m.role, m.content);
-      show("chat");
-      input.focus();
-    } catch {
-      localStorage.removeItem(STORAGE_KEY);
-      sessionId = null;
-      show("setup");
+      enterChat();
+    } catch (err) {
+      if (stale(token)) return;
+      // Only forget the session if it is really gone; a network blip shouldn't lose it.
+      if (err.status === 404) {
+        localStorage.removeItem(STORAGE_KEY);
+        sessionId = null;
+        show("setup");
+      } else {
+        show("setup");
+        setupError(`Your interview in progress couldn't be reopened. ${err.message}`);
+      }
     }
   }
 
@@ -399,7 +492,8 @@
   const dateFmt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
   function scoreCell(value) {
-    if (typeof value !== "number") return el("span", { class: "muted", text: "–" });
+    value = num(value);
+    if (value === null) return el("span", { class: "muted", text: "–" });
     const band = value < 5 ? "score-low" : value >= 7.5 ? "score-high" : "score-mid";
     const fill = el("div", { class: "score-fill" });
     fill.style.width = `${Math.max(0, Math.min(10, value)) * 10}%`;
@@ -422,7 +516,7 @@
         event.preventDefault();
         localStorage.setItem(STORAGE_KEY, a.sessionId);
         sessionId = a.sessionId;
-        history.pushState(null, "", location.pathname);
+        history.pushState(null, "", location.pathname + location.search);
         resume();
       });
     }
@@ -466,22 +560,26 @@
   }
 
   async function loadDashboard() {
+    const token = nav();
     show("dashboard");
     dashError("");
     const body = $("dash-body");
     body.replaceChildren(el("p", { class: "loading", text: "Loading attempts…" }));
     try {
       const rows = await api("/api/sessions");
-      const scored = rows.filter((r) => typeof r.overall === "number");
-      const mean = scored.length ? scored.reduce((s, r) => s + r.overall, 0) / scored.length : null;
+      if (stale(token)) return;
+      const scored = rows.filter((r) => num(r.overall) !== null);
+      const mean = scored.length ? scored.reduce((sum, r) => sum + num(r.overall), 0) / scored.length : null;
       $("dash-count").textContent = rows.length
         ? `${rows.length} ${rows.length === 1 ? "attempt" : "attempts"}` + (mean != null ? ` · average overall score ${fmt(Math.round(mean * 10) / 10)} / 10` : "")
         : "";
       $("dash-reset").hidden = rows.length === 0;
       if (!rows.length) {
+        const start = el("a", { href: "#", class: "btn btn-primary btn-link", text: "Start an interview" });
+        start.addEventListener("click", (event) => { event.preventDefault(); newInterview(); });
         body.replaceChildren(el("div", { class: "dash-empty" }, [
           el("p", { text: "No attempts yet. Each interview appears here as soon as it starts, and its scores appear when it ends." }),
-          el("a", { href: "#", class: "btn btn-primary btn-link", text: "Start an interview" }),
+          start,
         ]));
         return;
       }
@@ -494,6 +592,7 @@
         ]),
       ]));
     } catch (err) {
+      if (stale(token)) return;
       body.replaceChildren();
       dashError(`The attempts couldn't load. ${err.message}`);
     }
@@ -529,9 +628,9 @@
   window.addEventListener("hashchange", route);
   $("nav-new").addEventListener("click", (event) => {
     event.preventDefault();
-    if (location.hash) history.pushState(null, "", location.pathname);
-    route();
+    newInterview();
   });
+  if (touchKeyboard) $("composer-hint").hidden = true;
 
   loadConfig().catch(() => setupError("Couldn't reach the server. Check that the backend is running, then reload."));
   route();

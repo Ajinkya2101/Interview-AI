@@ -132,6 +132,19 @@ SCORE_KEYS = {
 }
 
 
+def _score(value) -> float | None:
+    """A score as a float. The model sometimes sends numbers as strings ("8") or "8/10"."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        match = re.match(r"\s*(\d+(?:\.\d+)?)", value)
+        if match:
+            return float(match.group(1))
+    return None
+
+
 def _averages(scoring: dict | None) -> dict:
     """Per-category and overall means across the scored main questions."""
     if not scoring:
@@ -139,9 +152,9 @@ def _averages(scoring: dict | None) -> dict:
     questions = [q for q in (scoring.get("questionScores") or []) if isinstance(q, dict)]
     averages = {}
     for name, key in SCORE_KEYS.items():
-        vals = [float(q[key]) for q in questions if isinstance(q.get(key), (int, float))]
+        vals = [v for q in questions if (v := _score(q.get(key))) is not None]
         averages[name] = _average(vals)
-    all_vals = [float(q[k]) for q in questions for k in SCORE_KEYS.values() if isinstance(q.get(k), (int, float))]
+    all_vals = [v for q in questions for k in SCORE_KEYS.values() if (v := _score(q.get(k))) is not None]
     averages["overall"] = _average(all_vals)
     averages["questionsScored"] = len(questions)
     return averages

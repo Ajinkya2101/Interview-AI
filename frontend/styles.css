@@ -66,8 +66,8 @@ p { margin: 0; }
   min-height: 3.5rem; padding: 0.5rem 1.25rem;
   display: flex; align-items: center; justify-content: space-between; gap: 1rem;
 }
-.brand { display: flex; align-items: baseline; gap: 0.75rem; min-width: 0; }
-.brand-name { font-weight: 600; white-space: nowrap; }
+.brand { display: flex; align-items: baseline; gap: 0.75rem; min-width: 0; overflow: hidden; }
+.brand-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .brand-role {
   color: var(--ink-3); font-size: 0.875rem;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -148,10 +148,10 @@ input { caret-color: var(--accent); }
   padding: 2rem 1.25rem 1.5rem;
   display: flex; flex-direction: column; gap: 1.5rem;
 }
-.msg { display: grid; gap: 0.25rem; animation: msg-in 220ms var(--ease); }
+.msg { display: grid; gap: 0.25rem; animation: msg-in 220ms var(--ease); scroll-margin: 4.5rem 0 8rem; }
 .msg-who { font-size: 0.8125rem; font-weight: 600; color: var(--ink-3); }
 .msg-text { white-space: pre-wrap; overflow-wrap: anywhere; }
-.msg-candidate { justify-self: end; max-width: 85%; }
+.msg-candidate { align-self: flex-end; max-width: 85%; }
 .msg-candidate .msg-who { text-align: right; }
 .msg-candidate .msg-text {
   background: var(--tint);
@@ -332,6 +332,9 @@ input { caret-color: var(--accent); }
   .cat { grid-template-columns: 8.5rem 1fr 2.5rem; }
   .msg-candidate { max-width: 92%; }
   .end-confirm > span { display: none; }
+  /* The end-interview confirmation needs the whole bar on a phone. */
+  .bar-inner:has(#end-confirm:not([hidden])) .brand { display: none; }
+  .bar-inner:has(#end-confirm:not([hidden])) .bar-actions { margin-left: auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {
