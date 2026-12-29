@@ -6,6 +6,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import config, db, interview, llm
+from .roles import ROLES
 
 app = FastAPI(title="Interview AI")
 db.init()
@@ -13,6 +14,7 @@ db.init()
 
 class StartRequest(BaseModel):
     name: str = Field(min_length=1, max_length=120)
+    role: str
     level: str
     location: str
     cv: str = Field(min_length=40, max_length=60_000)
@@ -35,16 +37,17 @@ def _call(fn, *args, **kwargs):
 def get_config():
     return {
         "company": config.COMPANY_NAME,
-        "role": config.ROLE_TITLE,
-        "levels": interview.LEVELS,
-        "locations": interview.LOCATIONS,
+        "roles": {
+            key: {"title": role.title, "levels": role.levels, "locations": role.locations}
+            for key, role in ROLES.items()
+        },
         "model": config.CHAT_MODEL_ID,
     }
 
 
 @app.post("/api/sessions")
 def start_session(body: StartRequest):
-    return _call(interview.start, body.name.strip(), body.level, body.location, body.cv)
+    return _call(interview.start, body.name.strip(), body.role, body.level, body.location, body.cv)
 
 
 @app.post("/api/sessions/{session_id}/messages")
@@ -88,6 +91,7 @@ def get_session(session_id: str):
         "sessionId": session_id,
         "status": session["status"],
         "candidateName": session["candidate_name"],
+        "role": interview.role_labels(session)["role"],
         "evaluationReady": db.get_evaluation(session_id) is not None,
     }
 

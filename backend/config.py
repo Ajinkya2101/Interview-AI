@@ -10,12 +10,11 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
 
-PROMPT_PATH = ROOT / "prompts" / "OTM_GTM_Descartes_Prompt.txt"
+PROMPTS_DIR = ROOT / "prompts"
 DB_PATH = Path(os.getenv("INTERVIEW_DB_PATH", ROOT / "data" / "interview.db"))
 FRONTEND_DIR = ROOT / "frontend"
 
 COMPANY_NAME = "ACSE Solutions LLC"
-ROLE_TITLE = "Oracle OTM/GTM & Descartes OnDemand Consultant"
 
 OCI_REGION = os.getenv("OCI_REGION", "us-ashburn-1")
 OCI_COMPARTMENT_ID = os.getenv("OCI_COMPARTMENT_ID", "")

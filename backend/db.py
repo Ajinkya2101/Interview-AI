@@ -13,6 +13,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS sessions (
     id                TEXT PRIMARY KEY,
     candidate_name    TEXT NOT NULL,
+    role              TEXT NOT NULL,                    -- key in roles.ROLES
     experience_level  TEXT NOT NULL,
     work_location     TEXT NOT NULL,
     cv_text           TEXT NOT NULL,
@@ -69,15 +70,19 @@ def connect() -> Iterator[sqlite3.Connection]:
 def init() -> None:
     with connect() as conn:
         conn.executescript(SCHEMA)
+        # Databases from before there were several roles: every attempt was for the OTM role.
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(sessions)")}
+        if "role" not in columns:
+            conn.execute("ALTER TABLE sessions ADD COLUMN role TEXT NOT NULL DEFAULT 'otm_gtm_descartes'")
 
 
-def create_session(session_id: str, *, name: str, level: str, location: str, cv: str,
+def create_session(session_id: str, *, name: str, role: str, level: str, location: str, cv: str,
                    system_prompt: str, model_id: str) -> None:
     with connect() as conn:
         conn.execute(
-            "INSERT INTO sessions (id, candidate_name, experience_level, work_location, cv_text,"
-            " system_prompt, model_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (session_id, name, level, location, cv, system_prompt, model_id, now()),
+            "INSERT INTO sessions (id, candidate_name, role, experience_level, work_location, cv_text,"
+            " system_prompt, model_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (session_id, name, role, level, location, cv, system_prompt, model_id, now()),
         )
 
 
@@ -143,7 +148,7 @@ def get_evaluation(session_id: str) -> sqlite3.Row | None:
 def list_sessions() -> list[sqlite3.Row]:
     with connect() as conn:
         return conn.execute(
-            "SELECT s.id, s.candidate_name, s.experience_level, s.work_location, s.status,"
+            "SELECT s.id, s.candidate_name, s.role, s.experience_level, s.work_location, s.status,"
             " s.model_id, s.created_at, s.ended_at, e.scoring_json, e.parse_ok,"
             " (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id AND m.visible = 1) AS message_count"
             " FROM sessions s LEFT JOIN evaluations e ON e.session_id = s.id"

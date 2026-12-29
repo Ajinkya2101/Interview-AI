@@ -12,7 +12,7 @@
     <div class="bar-inner">
       <div class="brand">
         <span class="brand-name">ACSE Solutions</span>
-        <span class="brand-role">Oracle OTM/GTM &amp; Descartes OnDemand Consultant</span>
+        <span class="brand-role" id="brand-role" hidden></span>
       </div>
       <nav class="bar-nav" id="bar-nav" aria-label="Main">
         <a href="#" id="nav-new">New interview</a>
@@ -32,13 +32,18 @@
   <!-- Setup -->
   <main class="view view-setup" id="view-setup">
     <div class="setup">
-      <h1>Interview for Oracle OTM/GTM &amp; Descartes OnDemand Consultant</h1>
-      <p class="lede">A text interview with an AI interviewer about your transportation management and last-mile experience. It covers five topics, each with up to two follow-up questions, and takes about 30 to 45 minutes. Your evaluation appears as soon as it ends.</p>
+      <h1>Start your interview</h1>
+      <p class="lede">A text interview with an AI interviewer about your experience for the role you're applying for. It covers five topics, each with up to two follow-up questions, and takes about 30 to 45 minutes. Your evaluation appears as soon as it ends.</p>
 
       <form id="setup-form" novalidate>
         <div class="field">
           <label for="f-name">Full name</label>
           <input id="f-name" name="name" type="text" autocomplete="name" required maxlength="120">
+        </div>
+
+        <div class="field">
+          <label for="f-role">Role you're applying for</label>
+          <select id="f-role" name="role" required></select>
         </div>
 
         <div class="field-row">

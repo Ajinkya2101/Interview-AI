@@ -20,6 +20,7 @@
     for (const [key, el] of Object.entries(views)) el.hidden = key !== name;
     $("bar-actions").hidden = name !== "chat";
     $("bar-nav").hidden = name === "chat";
+    $("brand-role").hidden = name !== "chat";
     const current = { "nav-new": name === "setup", "nav-dashboard": name === "dashboard" || name === "eval" };
     for (const [id, on] of Object.entries(current)) {
       if (on) $(id).setAttribute("aria-current", "page");
@@ -67,15 +68,38 @@
 
   /* ---------- Setup ---------- */
 
-  async function loadConfig() {
-    const cfg = await api("/api/config");
-    const fill = (select, options, placeholder) => {
-      select.append(el("option", { value: "", text: placeholder }));
-      for (const [value, label] of Object.entries(options)) select.append(el("option", { value, text: label }));
-    };
-    fill($("f-level"), cfg.levels, "Choose a level");
-    fill($("f-location"), cfg.locations, "Choose a location");
+  let roles = {};
+
+  // Keeps the current choice if it is still offered; a single option is chosen automatically.
+  function fillSelect(select, options, placeholder) {
+    const entries = Object.entries(options);
+    const previous = select.value;
+    select.replaceChildren(
+      el("option", { value: "", text: placeholder }),
+      ...entries.map(([value, label]) => el("option", { value, text: label })),
+    );
+    if (previous in options) select.value = previous;
+    else select.value = entries.length === 1 ? entries[0][0] : "";
   }
+
+  // Levels and locations depend on the role.
+  function syncRoleFields() {
+    const role = roles[$("f-role").value];
+    fillSelect($("f-level"), role ? role.levels : {}, role ? "Choose a level" : "Choose a role first");
+    fillSelect($("f-location"), role ? role.locations : {}, role ? "Choose a location" : "Choose a role first");
+    for (const id of ["f-level", "f-location"]) {
+      $(id).disabled = !role;
+      $(id).dispatchEvent(new Event("change"));
+    }
+  }
+
+  async function loadConfig() {
+    roles = (await api("/api/config")).roles;
+    fillSelect($("f-role"), Object.fromEntries(Object.entries(roles).map(([k, r]) => [k, r.title])), "Choose a role");
+    syncRoleFields();
+  }
+
+  $("f-role").addEventListener("change", syncRoleFields);
 
   function setupError(message) {
     const box = $("setup-error");
@@ -89,7 +113,7 @@
   }
 
   // A field marked invalid clears as soon as it is corrected.
-  for (const id of ["f-name", "f-level", "f-location", "f-cv"]) {
+  for (const id of ["f-name", "f-role", "f-level", "f-location", "f-cv"]) {
     const field = $(id);
     const recheck = () => {
       if (field.getAttribute("aria-invalid") !== "true") return;
@@ -105,15 +129,18 @@
     event.preventDefault();
     const form = event.currentTarget;
     const fields = {
-      name: $("f-name"), level: $("f-level"), location: $("f-location"), cv: $("f-cv"),
+      name: $("f-name"), role: $("f-role"), level: $("f-level"), location: $("f-location"), cv: $("f-cv"),
     };
     const values = Object.fromEntries(Object.entries(fields).map(([k, f]) => [k, f.value.trim()]));
 
     const problems = [];
     for (const f of Object.values(fields)) f.removeAttribute("aria-invalid");
     if (!values.name) { problems.push("your name"); fields.name.setAttribute("aria-invalid", "true"); }
-    if (!values.level) { problems.push("an experience level"); fields.level.setAttribute("aria-invalid", "true"); }
-    if (!values.location) { problems.push("a location"); fields.location.setAttribute("aria-invalid", "true"); }
+    if (!values.role) { problems.push("a role"); fields.role.setAttribute("aria-invalid", "true"); }
+    else {
+      if (!values.level) { problems.push("an experience level"); fields.level.setAttribute("aria-invalid", "true"); }
+      if (!values.location) { problems.push("a location"); fields.location.setAttribute("aria-invalid", "true"); }
+    }
     if (values.cv.length < 40) { problems.push("your CV text (at least a few lines)"); fields.cv.setAttribute("aria-invalid", "true"); }
     if (problems.length) {
       setupError(`Add ${problems.join(", ")} to start.`);
@@ -134,6 +161,7 @@
       if (stale(token)) return;
       transcriptEl.replaceChildren();
       addMessage("interviewer", data.reply);
+      $("brand-role").textContent = data.role;
       enterChat();
     } catch (err) {
       setupError(`The interview could not start. ${err.message} Try again.`);
@@ -303,7 +331,7 @@
       el("h1", { text: "Interview evaluation" }),
       el("p", {
         class: "eval-meta",
-        text: [s?.candidateName || data.candidateName, data.experienceLevel, data.workLocation,
+        text: [s?.candidateName || data.candidateName, data.role, data.experienceLevel, data.workLocation,
           ended ? ended.toLocaleDateString(undefined, { dateStyle: "medium" }) : null].filter(Boolean).join(" · "),
       }),
     ]));
@@ -415,6 +443,7 @@
     localStorage.removeItem(STORAGE_KEY);
     sessionId = null;
     $("setup-form").reset();
+    syncRoleFields();
     clearSetupErrors();
     if (location.hash) history.pushState(null, "", location.pathname + location.search);
     show("setup");
@@ -471,6 +500,7 @@
       if (stale(token)) return;
       transcriptEl.replaceChildren();
       for (const m of transcript) addMessage(m.role, m.content);
+      $("brand-role").textContent = session.role;
       enterChat();
     } catch (err) {
       if (stale(token)) return;
@@ -545,6 +575,7 @@
     return el("tr", {}, [
       el("td", { class: "col-who" }, [
         el("div", { class: "who-name", text: a.candidateName }),
+        el("div", { class: "who-meta", text: a.role }),
         el("div", { class: "who-meta", text: `${a.experienceLevel} · ${a.workLocation}` }),
       ]),
       el("td", { class: "num col-date", text: dateFmt.format(new Date(a.startedAt)) }),

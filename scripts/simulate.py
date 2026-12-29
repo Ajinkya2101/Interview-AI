@@ -2,8 +2,9 @@
 
 Gemini 2.5 Flash (the same model as the interviewer, from .env) role-plays the candidate,
 so each persona answers the interviewer's actual questions. Personas and CVs are synthetic.
+bad, avg and good apply for the OTM/GTM & Descartes role; om applies for Oracle Order Management.
 
-    python scripts/simulate.py                      # all three personas, in parallel
+    python scripts/simulate.py                      # all personas, in parallel
     python scripts/simulate.py bad good             # a subset
     python scripts/simulate.py --base http://localhost:8000 --reset
 """
@@ -20,12 +21,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from backend import config, llm  # noqa: E402
+from backend.roles import ROLES  # noqa: E402
 
 MAX_TURNS = 26
 
 PERSONAS = {
     "bad": {
         "name": "Rahul Verma",
+        "role": "otm_gtm_descartes",
         "level": "mid",
         "location": "india",
         "cv": """Rahul Verma (synthetic test CV)
@@ -46,6 +49,7 @@ Do not mention Piyovi or GTM knowledge. Show little understanding of the role or
     },
     "avg": {
         "name": "Carlos Mendoza",
+        "role": "otm_gtm_descartes",
         "level": "mid",
         "location": "latam",
         "cv": """Carlos Mendoza (synthetic test CV)
@@ -70,6 +74,7 @@ leadership experience but help newer team members. Communicate clearly and polit
     },
     "good": {
         "name": "Emily Carter",
+        "role": "otm_gtm_descartes",
         "level": "senior",
         "location": "usa",
         "cv": """Emily Carter (synthetic test CV)
@@ -96,10 +101,33 @@ and tested, the trade-offs you considered, how you diagnosed root causes and pre
 and give concrete outcomes with plausible numbers. Show calm leadership across onsite, nearshore
 and offshore teams and clear communication with business stakeholders. Stay accurate; never bluff.""",
     },
+    "om": {
+        "name": "Sneha Kulkarni",
+        "role": "oracle_order_management",
+        "level": "mid",
+        "location": "pune",
+        "cv": """Sneha Kulkarni (synthetic test CV)
+Oracle Order Management Functional Consultant, 5 years, IT services firm (Pune, India).
+- Oracle Order Management Cloud implementation for an industrial equipment manufacturer:
+  orchestration processes, holds, order approvals, drop ship flow, file-based order import.
+- Oracle Pricing: price lists, discount lists, pricing strategies and strategy assignment.
+- Shipping Execution: pick wave release rules, ship confirm, backorder handling.
+- Supported O2C integration with Inventory (reservations), AR (AutoInvoice) and Procurement (drop ship POs).
+- Ran functional, integration and UAT cycles; two years of production support after go-live.
+- Earlier: 1 year of Oracle EBS R12 Order Management support.
+Skills: Oracle Order Management Cloud, Oracle Pricing, Shipping Execution, SQL, OTBI, Jira.
+Education: B.E. Information Technology.""",
+        "behaviour": """You are a competent mid-level candidate with genuine experience matching your CV.
+Answer in about four to eight sentences with concrete details: orchestration process steps, holds,
+price lists and pricing strategies, pick release and ship confirm, AutoInvoice errors, drop ship.
+You are strong on standard order, shipping and invoicing flows and on production support. Your
+knowledge of custom pricing algorithms, Global Order Promising and REST integrations is limited;
+admit that honestly when asked. You have mentored one junior consultant but not led a workstream.""",
+    },
 }
 
 CANDIDATE_RULES = """You are role-playing a job candidate in a text-based screening interview for the
-Oracle OTM/GTM & Descartes OnDemand Consultant role at ACSE Solutions LLC. This is a test simulation.
+{role} role at ACSE Solutions LLC. This is a test simulation.
 
 Your CV:
 {cv}
@@ -135,10 +163,10 @@ def _request(base: str, method: str, path: str, body: dict | None = None, retrie
 
 def run(base: str, key: str) -> dict:
     persona = PERSONAS[key]
-    system = CANDIDATE_RULES.format(cv=persona["cv"], behaviour=persona["behaviour"])
+    system = CANDIDATE_RULES.format(role=ROLES[persona["role"]].title, cv=persona["cv"], behaviour=persona["behaviour"])
     started = time.time()
     session = _request(base, "POST", "/api/sessions", {
-        "name": persona["name"], "level": persona["level"],
+        "name": persona["name"], "role": persona["role"], "level": persona["level"],
         "location": persona["location"], "cv": persona["cv"],
     })
     sid = session["sessionId"]

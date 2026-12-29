@@ -6,6 +6,7 @@ import re
 import uuid
 
 from . import config, db, llm
+from .roles import ROLES, Role
 
 END_MARKER = "Interview has ended"
 CLOSING_LINE = "Interview has ended, Thank you for your time!"
@@ -16,29 +17,28 @@ SCORING_RETRY = (
     "with no other text and no code fences."
 )
 
-LEVELS = {
-    "entry": "Entry-Level (0-2 years)",
-    "mid": "Mid-level (3-5 years)",
-    "senior": "Senior (6+ years)",
-    "lead": "Lead/Principal (8+ years)",
-}
-LOCATIONS = {
-    "usa": "USA (Onsite)",
-    "latam": "Mexico / South America (Nearshore)",
-    "india": "India (Offshore)",
-}
-
 
 class InterviewError(RuntimeError):
     pass
 
 
-def build_prompt(level_label: str, location_label: str, cv_text: str) -> str:
-    template = config.PROMPT_PATH.read_text(encoding="utf-8")
+def role_labels(session) -> dict:
+    """Display names for a stored session's role, level and location."""
+    role = ROLES.get(session["role"])
+    level, location = session["experience_level"], session["work_location"]
+    return {
+        "role": role.title if role else session["role"],
+        "experienceLevel": role.levels.get(level, level) if role else level,
+        "workLocation": role.locations.get(location, location) if role else location,
+    }
+
+
+def build_prompt(role: Role, level: str, location: str, cv_text: str) -> str:
+    template = (config.PROMPTS_DIR / role.prompt_file).read_text(encoding="utf-8")
     # str.replace, not str.format: the template contains literal JSON braces.
     return (
-        template.replace("{experience_level}", level_label)
-        .replace("{work_location}", location_label)
+        template.replace("{experience_level}", role.levels[level])
+        .replace("{work_location}", role.locations[location])
         .replace("{cv_text}", cv_text.strip())
     )
 
@@ -63,19 +63,22 @@ def _extract_json(text: str) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
-def start(name: str, level: str, location: str, cv_text: str) -> dict:
-    if level not in LEVELS or location not in LOCATIONS:
-        raise InterviewError("Unknown experience level or location.")
+def start(name: str, role_key: str, level: str, location: str, cv_text: str) -> dict:
+    role = ROLES.get(role_key)
+    if role is None:
+        raise InterviewError("Unknown job role.")
+    if level not in role.levels or location not in role.locations:
+        raise InterviewError("Unknown experience level or location for this role.")
     session_id = uuid.uuid4().hex
-    prompt = build_prompt(LEVELS[level], LOCATIONS[location], f"Candidate name: {name}\n\n{cv_text}")
+    prompt = build_prompt(role, level, location, f"Candidate name: {name}\n\n{cv_text}")
     db.create_session(
-        session_id, name=name, level=level, location=location, cv=cv_text,
+        session_id, name=name, role=role_key, level=level, location=location, cv=cv_text,
         system_prompt=prompt, model_id=config.CHAT_MODEL_ID,
     )
     db.add_message(session_id, "candidate", KICKOFF, visible=False)
     reply = llm.chat(prompt, _turns(session_id))
     db.add_message(session_id, "interviewer", reply.text, raw=reply.text, latency_ms=reply.latency_ms)
-    return {"sessionId": session_id, "reply": reply.text}
+    return {"sessionId": session_id, "role": role.title, "reply": reply.text}
 
 
 def respond(session_id: str, text: str, *, end_requested: bool = False) -> dict:
@@ -168,8 +171,7 @@ def attempts() -> list[dict]:
         rows.append({
             "sessionId": r["id"],
             "candidateName": r["candidate_name"],
-            "experienceLevel": LEVELS.get(r["experience_level"], r["experience_level"]),
-            "workLocation": LOCATIONS.get(r["work_location"], r["work_location"]),
+            **role_labels(r),
             "status": r["status"],
             "modelId": r["model_id"],
             "startedAt": r["created_at"],
@@ -197,8 +199,7 @@ def evaluation(session_id: str) -> dict:
     return {
         "sessionId": session_id,
         "candidateName": session["candidate_name"],
-        "experienceLevel": LEVELS.get(session["experience_level"], session["experience_level"]),
-        "workLocation": LOCATIONS.get(session["work_location"], session["work_location"]),
+        **role_labels(session),
         "startedAt": session["created_at"],
         "endedAt": session["ended_at"],
         "modelId": session["model_id"],
