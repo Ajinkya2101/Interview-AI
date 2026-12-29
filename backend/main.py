@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -9,6 +10,7 @@ from . import config, db, interview, llm
 from .roles import ROLES
 
 app = FastAPI(title="Interview AI")
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 db.init()
 
 
@@ -103,4 +105,13 @@ def get_transcript(session_id: str):
     return interview.transcript(session_id)
 
 
-app.mount("/", StaticFiles(directory=config.FRONTEND_DIR, html=True), name="frontend")
+class RevalidatedStaticFiles(StaticFiles):
+    """Makes browsers check for a newer file on every load, so a deploy never mixes old JS with a new page."""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
+app.mount("/", RevalidatedStaticFiles(directory=config.FRONTEND_DIR, html=True), name="frontend")

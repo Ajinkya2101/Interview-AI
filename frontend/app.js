@@ -96,6 +96,7 @@
   async function loadConfig() {
     roles = (await api("/api/config")).roles;
     fillSelect($("f-role"), Object.fromEntries(Object.entries(roles).map(([k, r]) => [k, r.title])), "Choose a role");
+    $("f-role").disabled = false;
     syncRoleFields();
   }
 
